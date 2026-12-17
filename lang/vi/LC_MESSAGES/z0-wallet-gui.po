@@ -241,6 +241,10 @@ msgstr "Không truy cập được node công cộng"
 msgid "Node offline: z0d is not reachable"
 msgstr "Node ngoại tuyến: không truy cập được z0d"
 
+#: src/model.rs
+msgid "Node offline: z0d is not reachable ({})"
+msgstr "Node ngoại tuyến: không truy cập được z0d ({})"
+
 #: src/model.rs:1004
 msgid "Node refused the RPC token"
 msgstr "Node từ chối token RPC"
@@ -1487,8 +1491,8 @@ msgid "Copy link"
 msgstr "Sao chép liên kết"
 
 #: ui/pages/receive.slint:234
-msgid "Send the link as text (chat, e-mail, invoice). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
-msgstr "Gửi liên kết dạng văn bản (chat, email, hóa đơn). Mã QR phía trên chỉ chứa địa chỉ: có số tiền và lời nhắn thì liên kết quá dài cho một mã QR."
+msgid "Send the link as text (chat or e-mail). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
+msgstr "Gửi liên kết dạng văn bản (chat hoặc email). Mã QR phía trên chỉ chứa địa chỉ: có số tiền và lời nhắn thì liên kết quá dài cho một mã QR."
 
 #: ui/pages/receive.slint:249 ui/pages/settings.slint:391
 msgid "Short address"
@@ -2632,3 +2636,44 @@ msgstr "Chưa đồng bộ"
 #: ui/state.slint:216
 msgid "Waiting for the node"
 msgstr "Đang chờ node"
+
+#: ui/pages/settings.slint
+msgid "Help the network"
+msgstr "Giúp mạng lưới"
+
+#: ui/pages/settings.slint
+msgid "Other nodes may connect to this one when your router allows it."
+msgstr "Các node khác có thể kết nối tới node này nếu router của bạn cho phép."
+
+#: ui/pages/settings.slint
+msgid "Help the network (accept connections)"
+msgstr "Giúp mạng lưới (nhận kết nối)"
+
+#: src/platform/node.rs
+#, c-format
+msgid "Connecting to peers ({})"
+msgstr "Đang kết nối tới các peer ({})"
+
+#: ui/pages/balance.slint
+msgid "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings."
+msgstr "Ví của bạn giờ giúp mạng lưới bằng cách nhận kết nối từ các ví khác. Thanh toán vẫn riêng tư. Bạn có thể tắt tính năng này trong Cài đặt."
+
+#: ui/pages/send.slint
+msgid "Confirm your queued payments"
+msgstr "Xác nhận các khoản thanh toán đang chờ"
+
+#: ui/pages/send.slint
+msgid "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them."
+msgstr "Chúng đã được xác nhận hơn hai ngày trước. Nhập cụm mật khẩu để gửi, hoặc hủy chúng."
+
+#: ui/pages/send.slint
+msgid "Cancel them"
+msgstr "Hủy"
+
+#: ui/pages/send.slint
+msgid "Send them"
+msgstr "Gửi"
+
+#: ui/pages/balance.slint
+msgid "OK"
+msgstr "OK"

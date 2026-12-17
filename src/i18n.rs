@@ -222,10 +222,10 @@ fn entries(po: &str) -> Vec<(String, String)> {
         s.clear();
     };
     for line in po.lines().map(str::trim) {
-        if line.starts_with("msgid ") {
+        if let Some(v) = line.strip_prefix("msgid ") {
             flush(&mut id, &mut s, skip, &mut out);
             skip = false;
-            id = unquote(&line[6..]);
+            id = unquote(v);
             field = Some(true);
         } else if line.starts_with("msgid_plural") || line.starts_with("msgctxt") {
             skip = true;
@@ -328,6 +328,25 @@ msgstr "Node offline: z0d ist nicht erreichbar"
     }
 
     #[test]
+    fn help_the_network_text_is_translated_everywhere() {
+        let ids = [
+            "Help the network",
+            "Other nodes may connect to this one when your router allows it.",
+            "Help the network (accept connections)",
+            "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings.",
+            "Confirm your queued payments",
+            "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them.",
+        ];
+        for (code, po) in CATALOGS {
+            let all = entries(po);
+            for id in ids {
+                let found = all.iter().find(|(i, _)| i == id);
+                assert!(found.is_some_and(|(_, t)| !t.is_empty() && t != id), "{code}: {id:?} is not translated");
+            }
+        }
+    }
+
+    #[test]
     fn app_text_reaches_every_catalog() {
         use crate::model::{NodeStatus, SendStatus, SyncStatus};
         let texts = [
@@ -335,6 +354,7 @@ msgstr "Node offline: z0d ist nicht erreichbar"
             SyncStatus::Synced { tip: 24_513, new_notes: 0, rewound: 0 }.label(),
             NodeStatus::Online { network: "z0-main".into(), height: 24_513 }.label(),
             crate::format::age(12),
+            crate::platform::node::connecting(3),
             crate::format::maturity_span(z0_wallet::REWARD_MATURITY, 30),
             crate::network::Profile::new(crate::DEFAULT_NETWORK).proof_notice,
             "Confirming, spendable at block 24,534 (about 10 min)".into(),

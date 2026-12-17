@@ -174,6 +174,8 @@ export global WalletState {
     in property <int> queued-count;
     in property <string> queued-out: "0.00000000";
     in property <string> after-queue: "0.00000000";
+    // Queued payments from more than two days before this sign-in: they wait for the passphrase.
+    in property <bool> queued-held;
     in property <string> largest-note: "0.00000000";
     // Stake: the most a new stake can take (empty below the smallest bond), in whole Z0 too.
     in property <string> stake-max;
@@ -250,12 +252,20 @@ export global WalletState {
     in property <bool> node-builtin;
     in property <bool> node-light;
     in property <string> public-urls;
+    // Unsaved node choices of Settings, kept while the page is closed.
+    in-out property <bool> node-edit;
+    in-out property <int> node-mode-draft;
+    in-out property <string> node-url-draft;
+    in-out property <string> token-file-draft;
+    in-out property <string> public-urls-draft;
     in property <string> node-provider;
     in property <int> theme-mode;
     // Display languages by native name; the selected one.
     in property <[string]> language-names;
     in property <int> language-index;
     in property <bool> auto-register;
+    in property <int> auto-lock-index;
+    in property <bool> accept-peers;
     in property <string> settings-path;
 
     // Recovery phrase sheet (Create, Settings): the words while shown, whether the quiz runs,
@@ -297,6 +307,8 @@ export global WalletState {
     callback set-theme(int);
     callback set-language(int);
     callback set-auto-register(bool);
+    callback set-auto-lock(int);
+    callback set-accept-peers(bool);
     pure callback url-warning(string) -> string;
 
     // Receive: show address `index` (0 primary), or derive a new one.
@@ -325,6 +337,10 @@ export global WalletState {
     // Contacts matching a search (recipient picker).
     pure callback filter-contacts(string) -> [ContactRow];
     callback cancel-send();
+    callback resume-queue(/* pass */ string);
+    // Shown once after an upgrade: the built-in node now accepts peers.
+    in property <bool> peers-notice;
+    callback dismiss-peers-notice();
     // Back to an idle Send page after a payment finished, failed or was cancelled.
     callback send-reset();
     callback save-prover(/* prover */ string, /* openvm.toml */ string, /* vmexe */ string);

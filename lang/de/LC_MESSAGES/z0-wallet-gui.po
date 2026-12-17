@@ -241,6 +241,10 @@ msgstr "Öffentliche Knoten nicht erreichbar"
 msgid "Node offline: z0d is not reachable"
 msgstr "Knoten offline: z0d nicht erreichbar"
 
+#: src/model.rs
+msgid "Node offline: z0d is not reachable ({})"
+msgstr "Knoten offline: z0d nicht erreichbar ({})"
+
 #: src/model.rs:1004
 msgid "Node refused the RPC token"
 msgstr "Knoten lehnte das RPC-Token ab"
@@ -1487,8 +1491,8 @@ msgid "Copy link"
 msgstr "Link kopieren"
 
 #: ui/pages/receive.slint:234
-msgid "Send the link as text (chat, e-mail, invoice). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
-msgstr "Senden Sie den Link als Text (Chat, E-Mail, Rechnung). Der QR-Code oben enthält nur die Adresse: mit Betrag und Nachricht ist der Link für einen QR-Code zu lang."
+msgid "Send the link as text (chat or e-mail). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
+msgstr "Senden Sie den Link als Text (Chat oder E-Mail). Der QR-Code oben enthält nur die Adresse: mit Betrag und Nachricht ist der Link für einen QR-Code zu lang."
 
 #: ui/pages/receive.slint:249 ui/pages/settings.slint:391
 msgid "Short address"
@@ -2634,3 +2638,44 @@ msgstr "Noch nicht synchron"
 #: ui/state.slint:216
 msgid "Waiting for the node"
 msgstr "Warten auf den Knoten"
+
+#: ui/pages/settings.slint
+msgid "Help the network"
+msgstr "Dem Netzwerk helfen"
+
+#: ui/pages/settings.slint
+msgid "Other nodes may connect to this one when your router allows it."
+msgstr "Andere Knoten dürfen sich mit diesem verbinden, wenn Ihr Router es zulässt."
+
+#: ui/pages/settings.slint
+msgid "Help the network (accept connections)"
+msgstr "Dem Netzwerk helfen (Verbindungen annehmen)"
+
+#: src/platform/node.rs
+#, c-format
+msgid "Connecting to peers ({})"
+msgstr "Verbindung zu Peers ({})"
+
+#: ui/pages/balance.slint
+msgid "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings."
+msgstr "Ihre Wallet hilft jetzt dem Netzwerk und nimmt Verbindungen anderer Wallets an. Zahlungen bleiben privat. Sie können das in den Einstellungen ausschalten."
+
+#: ui/pages/send.slint
+msgid "Confirm your queued payments"
+msgstr "Bestätigen Sie Ihre wartenden Zahlungen"
+
+#: ui/pages/send.slint
+msgid "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them."
+msgstr "Sie wurden vor mehr als zwei Tagen bestätigt. Geben Sie Ihre Passphrase ein, um sie zu senden, oder brechen Sie sie ab."
+
+#: ui/pages/send.slint
+msgid "Cancel them"
+msgstr "Abbrechen"
+
+#: ui/pages/send.slint
+msgid "Send them"
+msgstr "Senden"
+
+#: ui/pages/balance.slint
+msgid "OK"
+msgstr "OK"

@@ -471,6 +471,9 @@ fn apply(ui: &AppWindow, ev: Event) {
             s.set_public_urls(set.node.public_urls.join(", ").into());
             s.set_theme_mode(set.theme.index());
             s.set_auto_register(set.auto_register);
+            s.set_auto_lock_index(z0_wallet_gui::AUTO_LOCK_CHOICES.iter().position(|m| *m == set.auto_lock_minutes).unwrap_or(1) as i32);
+            s.set_accept_peers(set.node.accept_peers);
+            s.set_peers_notice(set.peers_notice);
             if let Some(p) = &set.wallet_path {
                 s.set_last_wallet_path(p.display().to_string().into());
             }
@@ -514,6 +517,7 @@ fn apply(ui: &AppWindow, ev: Event) {
             let words: Vec<SharedString> = words.iter().map(|w| w.as_str().into()).collect();
             s.set_phrase_words(ModelRc::new(VecModel::from(words)));
         }
+        Event::QueueHeld(h) => s.set_queued_held(h),
         Event::Stake(v) => show_stake(&s, &v),
         Event::StakePrep(t) => s.set_stake_prep(i18n::t(&t).into()),
         Event::StakeProgress(p) => {
@@ -616,6 +620,8 @@ fn main() -> Result<(), slint::PlatformError> {
     WINDOW.with(|w| *w.borrow_mut() = Some(ui.as_weak()));
 
     let settings_path = platform::settings_path();
+    z0_wallet_gui::log::open(settings_path.with_file_name("wallet.log"));
+    z0_wallet_gui::log::line(&format!("wallet {} started", env!("CARGO_PKG_VERSION")));
     let (settings, settings_warning) = Settings::load(&settings_path);
     let bundle = Bundle::find();
     let settings = settings.with_bundle(&bundle, &platform::cache_dir());
@@ -864,12 +870,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let (weak, w) = (ui.as_weak(), worker.clone());
         s.on_save_settings(move |url, token| {
             let Some(ui) = weak.upgrade() else { return };
+            ui.global::<WalletState>().set_node_edit(false);
             match normalize_url(&url) {
                 Err(e) => toast(&ui, &e, true),
                 Ok(url) => {
                     let theme = LOCAL.with(|l| l.borrow().settings.theme);
                     let public_urls = LOCAL.with(|l| l.borrow().settings.node.public_urls.clone());
-                    w.send(Command::SaveSettings { node: NodeConfig { url, token_file: path(&token), public: false, public_urls, builtin: false }, theme });
+                    w.send(Command::SaveSettings { node: NodeConfig { url, token_file: path(&token), public: false, public_urls, builtin: false, accept_peers: LOCAL.with(|l| l.borrow().settings.node.accept_peers) }, theme });
                 }
             }
         });
@@ -878,6 +885,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let (weak, w) = (ui.as_weak(), worker.clone());
         s.on_save_public(move |text| {
             let Some(ui) = weak.upgrade() else { return };
+            ui.global::<WalletState>().set_node_edit(false);
             match z0_wallet::light::parse_node_list(&text) {
                 Err(e) => toast(&ui, &e.to_string(), true),
                 Ok(urls) if urls.is_empty() => toast(&ui, "Add at least one public node.", true),
@@ -892,8 +900,11 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        let w = worker.clone();
+        let (weak, w) = (ui.as_weak(), worker.clone());
         s.on_save_builtin(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<WalletState>().set_node_edit(false);
+            }
             let (node, theme) = LOCAL.with(|l| {
                 let l = l.borrow();
                 (l.settings.node.clone(), l.settings.theme)
@@ -935,6 +946,24 @@ fn main() -> Result<(), slint::PlatformError> {
             w.send(Command::SetAutoRegister(on));
         });
     }
+    {
+        let (weak, w) = (ui.as_weak(), worker.clone());
+        s.on_set_accept_peers(move |on| {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.global::<WalletState>().set_accept_peers(on);
+            LOCAL.with(|l| l.borrow_mut().settings.node.accept_peers = on);
+            w.send(Command::SetAcceptPeers(on));
+        });
+    }
+
+    {
+        let w = worker.clone();
+        s.on_set_auto_lock(move |i| {
+            let minutes = usize::try_from(i).ok().and_then(|i| z0_wallet_gui::AUTO_LOCK_CHOICES.get(i)).copied().unwrap_or(z0_wallet_gui::AUTO_LOCK_MINUTES);
+            LOCAL.with(|l| l.borrow_mut().settings.auto_lock_minutes = minutes);
+            w.send(Command::SetAutoLock(minutes));
+        });
+    }
 
     // Send.
     {
@@ -946,6 +975,14 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let w = worker.clone();
         s.on_cancel_send(move || w.send(Command::CancelSend));
+    }
+    {
+        let w = worker.clone();
+        s.on_resume_queue(move |pass| w.send(Command::ResumeQueue { pass: Secret::new(&pass) }));
+    }
+    {
+        let w = worker.clone();
+        s.on_dismiss_peers_notice(move || w.send(Command::DismissPeersNotice));
     }
     {
         // Back to an idle Send page once a payment is done (UI state only).

@@ -241,6 +241,10 @@ msgstr "공용 노드에 연결할 수 없음"
 msgid "Node offline: z0d is not reachable"
 msgstr "노드 오프라인: z0d에 연결할 수 없음"
 
+#: src/model.rs
+msgid "Node offline: z0d is not reachable ({})"
+msgstr "노드 오프라인: z0d에 연결할 수 없음 ({})"
+
 #: src/model.rs:1004
 msgid "Node refused the RPC token"
 msgstr "노드가 RPC 토큰을 거부함"
@@ -1487,8 +1491,8 @@ msgid "Copy link"
 msgstr "링크 복사"
 
 #: ui/pages/receive.slint:234
-msgid "Send the link as text (chat, e-mail, invoice). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
-msgstr "링크를 텍스트(채팅, 이메일, 청구서)로 보내세요. 위 QR 코드에는 주소만 있으며, 금액과 메시지가 있는 링크는 QR 코드 하나에 담기엔 깁니다."
+msgid "Send the link as text (chat or e-mail). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
+msgstr "링크를 텍스트(채팅이나 이메일)로 보내세요. 위 QR 코드에는 주소만 있으며, 금액과 메시지가 있는 링크는 QR 코드 하나에 담기엔 깁니다."
 
 #: ui/pages/receive.slint:249 ui/pages/settings.slint:391
 msgid "Short address"
@@ -2632,3 +2636,44 @@ msgstr "아직 동기화 안 됨"
 #: ui/state.slint:216
 msgid "Waiting for the node"
 msgstr "노드 대기 중"
+
+#: ui/pages/settings.slint
+msgid "Help the network"
+msgstr "네트워크 돕기"
+
+#: ui/pages/settings.slint
+msgid "Other nodes may connect to this one when your router allows it."
+msgstr "라우터가 허용하면 다른 노드가 이 노드에 연결할 수 있습니다."
+
+#: ui/pages/settings.slint
+msgid "Help the network (accept connections)"
+msgstr "네트워크 돕기 (연결 허용)"
+
+#: src/platform/node.rs
+#, c-format
+msgid "Connecting to peers ({})"
+msgstr "피어에 연결 중 ({})"
+
+#: ui/pages/balance.slint
+msgid "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings."
+msgstr "이제 지갑이 다른 지갑의 연결을 받아 네트워크를 돕습니다. 결제는 계속 비공개입니다. 설정에서 끌 수 있습니다."
+
+#: ui/pages/send.slint
+msgid "Confirm your queued payments"
+msgstr "대기 중인 결제를 확인하세요"
+
+#: ui/pages/send.slint
+msgid "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them."
+msgstr "이 결제는 이틀 이상 전에 확인되었습니다. 보내려면 암호 문구를 입력하거나 취소하세요."
+
+#: ui/pages/send.slint
+msgid "Cancel them"
+msgstr "취소"
+
+#: ui/pages/send.slint
+msgid "Send them"
+msgstr "보내기"
+
+#: ui/pages/balance.slint
+msgid "OK"
+msgstr "확인"

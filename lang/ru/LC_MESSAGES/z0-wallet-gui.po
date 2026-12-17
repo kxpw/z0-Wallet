@@ -241,6 +241,10 @@ msgstr "Публичные узлы недоступны"
 msgid "Node offline: z0d is not reachable"
 msgstr "Узел не в сети: z0d недоступен"
 
+#: src/model.rs
+msgid "Node offline: z0d is not reachable ({})"
+msgstr "Узел не в сети: z0d недоступен ({})"
+
 #: src/model.rs:1004
 msgid "Node refused the RPC token"
 msgstr "Узел отклонил токен RPC"
@@ -1487,8 +1491,8 @@ msgid "Copy link"
 msgstr "Копировать ссылку"
 
 #: ui/pages/receive.slint:234
-msgid "Send the link as text (chat, e-mail, invoice). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
-msgstr "Отправьте ссылку текстом (чат, почта, счёт). QR-код выше содержит только адрес: со суммой и сообщением ссылка слишком длинна для одного QR-кода."
+msgid "Send the link as text (chat or e-mail). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
+msgstr "Отправьте ссылку текстом (чат или почта). QR-код выше содержит только адрес: со суммой и сообщением ссылка слишком длинна для одного QR-кода."
 
 #: ui/pages/receive.slint:249 ui/pages/settings.slint:391
 msgid "Short address"
@@ -2636,3 +2640,44 @@ msgstr "Ещё не синхронизирован"
 #: ui/state.slint:216
 msgid "Waiting for the node"
 msgstr "Ожидание узла"
+
+#: ui/pages/settings.slint
+msgid "Help the network"
+msgstr "Помогать сети"
+
+#: ui/pages/settings.slint
+msgid "Other nodes may connect to this one when your router allows it."
+msgstr "Другие узлы смогут подключаться к этому, если ваш роутер это позволяет."
+
+#: ui/pages/settings.slint
+msgid "Help the network (accept connections)"
+msgstr "Помогать сети (принимать подключения)"
+
+#: src/platform/node.rs
+#, c-format
+msgid "Connecting to peers ({})"
+msgstr "Подключение к узлам ({})"
+
+#: ui/pages/balance.slint
+msgid "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings."
+msgstr "Теперь ваш кошелёк помогает сети, принимая подключения от других кошельков. Платежи остаются приватными. Это можно отключить в настройках."
+
+#: ui/pages/send.slint
+msgid "Confirm your queued payments"
+msgstr "Подтвердите платежи в очереди"
+
+#: ui/pages/send.slint
+msgid "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them."
+msgstr "Они были подтверждены более двух дней назад. Введите пароль, чтобы отправить их, или отмените их."
+
+#: ui/pages/send.slint
+msgid "Cancel them"
+msgstr "Отменить их"
+
+#: ui/pages/send.slint
+msgid "Send them"
+msgstr "Отправить их"
+
+#: ui/pages/balance.slint
+msgid "OK"
+msgstr "OK"

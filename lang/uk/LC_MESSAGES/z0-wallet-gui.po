@@ -241,6 +241,10 @@ msgstr "Публічні вузли недоступні"
 msgid "Node offline: z0d is not reachable"
 msgstr "Вузол не в мережі: z0d недоступний"
 
+#: src/model.rs
+msgid "Node offline: z0d is not reachable ({})"
+msgstr "Вузол не в мережі: z0d недоступний ({})"
+
 #: src/model.rs:1004
 msgid "Node refused the RPC token"
 msgstr "Вузол відхилив токен RPC"
@@ -1487,8 +1491,8 @@ msgid "Copy link"
 msgstr "Копіювати посилання"
 
 #: ui/pages/receive.slint:234
-msgid "Send the link as text (chat, e-mail, invoice). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
-msgstr "Надішліть посилання текстом (чат, пошта, рахунок). QR-код вище містить лише адресу: із сумою та повідомленням посилання задовге для одного QR-коду."
+msgid "Send the link as text (chat or e-mail). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
+msgstr "Надішліть посилання текстом (чат або пошта). QR-код вище містить лише адресу: із сумою та повідомленням посилання задовге для одного QR-коду."
 
 #: ui/pages/receive.slint:249 ui/pages/settings.slint:391
 msgid "Short address"
@@ -2636,3 +2640,44 @@ msgstr "Ще не синхронізовано"
 #: ui/state.slint:216
 msgid "Waiting for the node"
 msgstr "Очікування вузла"
+
+#: ui/pages/settings.slint
+msgid "Help the network"
+msgstr "Допомагати мережі"
+
+#: ui/pages/settings.slint
+msgid "Other nodes may connect to this one when your router allows it."
+msgstr "Інші вузли зможуть підключатися до цього, якщо ваш роутер це дозволяє."
+
+#: ui/pages/settings.slint
+msgid "Help the network (accept connections)"
+msgstr "Допомагати мережі (приймати підключення)"
+
+#: src/platform/node.rs
+#, c-format
+msgid "Connecting to peers ({})"
+msgstr "Підключення до вузлів ({})"
+
+#: ui/pages/balance.slint
+msgid "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings."
+msgstr "Тепер ваш гаманець допомагає мережі, приймаючи з'єднання від інших гаманців. Платежі залишаються приватними. Це можна вимкнути в налаштуваннях."
+
+#: ui/pages/send.slint
+msgid "Confirm your queued payments"
+msgstr "Підтвердьте платежі в черзі"
+
+#: ui/pages/send.slint
+msgid "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them."
+msgstr "Їх було підтверджено більше двох днів тому. Введіть пароль, щоб надіслати їх, або скасуйте їх."
+
+#: ui/pages/send.slint
+msgid "Cancel them"
+msgstr "Скасувати їх"
+
+#: ui/pages/send.slint
+msgid "Send them"
+msgstr "Надіслати їх"
+
+#: ui/pages/balance.slint
+msgid "OK"
+msgstr "OK"

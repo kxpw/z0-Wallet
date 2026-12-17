@@ -56,6 +56,14 @@ pub struct NodeConfig {
     /// that node has synced. Takes precedence over `public`.
     #[serde(default)]
     pub builtin: bool,
+    /// Help the network: the built-in node accepts a few connections from other nodes and
+    /// asks the router to open its port; it advertises its address only once a peer reached it.
+    #[serde(default = "accept_peers_default")]
+    pub accept_peers: bool,
+}
+
+fn accept_peers_default() -> bool {
+    true
 }
 
 /// How the wallet reaches the chain.
@@ -88,12 +96,22 @@ pub struct Settings {
     /// The stake prover (`sa2-prover`) for staking on a network with stake suites.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stake_prover: Option<Sa2Config>,
+    /// The payment prover of the suite a fork adds (from the bundle; [`z0_wallet::follow_node`]
+    /// swaps it with the configured one once the node accepts it).
+    #[serde(skip)]
+    pub fork_pa2: Option<z0_wallet::Pa2Config>,
     /// Register the short address with the first funds the wallet holds the keys for (sign-in,
     /// or a payment), paying the registry burn and the fee floor.
     pub auto_register: bool,
     /// Display language code (`de`, `zh`, ...); empty follows the operating system.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub language: String,
+    /// Minutes without use before the open wallet signs itself out; 0 never.
+    pub auto_lock_minutes: u32,
+    /// The one-time note that the built-in node now accepts peers, for a wallet upgraded from
+    /// settings without that choice; cleared once the user closes it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub peers_notice: bool,
 }
 
 impl Default for Settings {
@@ -105,27 +123,38 @@ impl Default for Settings {
                 public: false,
                 public_urls: crate::public_nodes(),
                 builtin: true,
+                accept_peers: true,
             },
             wallet_path: None,
             theme: ThemeMode::System,
             prover: ProverConfig::default(),
             stake_prover: None,
+            fork_pa2: None,
             auto_register: true,
             language: String::new(),
+            auto_lock_minutes: crate::AUTO_LOCK_MINUTES,
+            peers_notice: false,
         }
     }
 }
 
 impl Settings {
+    /// The idle time before the open wallet signs itself out.
+    pub fn idle_lock(&self) -> Option<std::time::Duration> {
+        (self.auto_lock_minutes > 0).then(|| std::time::Duration::from_secs(u64::from(self.auto_lock_minutes) * 60))
+    }
+
     /// Use the provers shipped with the wallet where the settings name none that exists (a first
     /// start, or a wallet moved to another folder) or one with other proving keys (an earlier
     /// release's). Proving keys are cached under `cache`.
     pub fn with_bundle(mut self, bundle: &Bundle, cache: &Path) -> Self {
         let kind = crate::network::Kind::of(crate::network());
+        self.fork_pa2 = bundle.fork_payment_prover(kind, cache);
         if let Some(p) = bundle.payment_prover(kind, cache) {
             let keys = |c: &ProverConfig| c.pa2.as_ref().map(|x| x.manifest_sha3_512.clone());
             let (old, new) = (keys(&self.prover), keys(&p));
-            if old.is_some() && old != new {
+            let fork = self.fork_pa2.as_ref().map(|x| x.manifest_sha3_512.clone());
+            if old.is_some() && old != new && old != fork {
                 // Proving keys cached for other key packages are only rebuilt work.
                 if let Some(x) = &p.pa2 {
                     let _ = std::fs::remove_dir_all(&x.cache);
@@ -164,6 +193,10 @@ impl Settings {
                     }
                     if n.public_urls.is_empty() {
                         n.public_urls = crate::public_nodes();
+                    }
+                    // Settings from before "Help the network": it is on now, say so once.
+                    if raw["node"].get("accept_peers").is_none() {
+                        s.peers_notice = true;
                     }
                     (s, None)
                 }
@@ -324,6 +357,16 @@ mod tests {
         assert_eq!(Settings::load(&p).0.node.mode(), NodeMode::Own);
         std::fs::write(&p, br#"{"node":{"url":"http://127.0.0.1:9930","token_file":"t","builtin":false}}"#).unwrap();
         assert_eq!(Settings::load(&p).0.node.mode(), NodeMode::Own);
+        // From before "Help the network": it is on, and the wallet says so once. A new install
+        // has nothing to announce.
+        let up = Settings::load(&p).0;
+        assert!(up.node.accept_peers && up.peers_notice);
+        up.save(&p).unwrap();
+        assert!(Settings::load(&p).0.peers_notice, "kept until the user closes it");
+        Settings { peers_notice: false, ..up }.save(&p).unwrap();
+        let later = Settings::load(&p).0;
+        assert!(later.node.accept_peers && !later.peers_notice);
+        assert!(!Settings::default().peers_notice && Settings::default().node.accept_peers);
         std::fs::write(&p, b"{not json").unwrap();
         let (s4, warn) = Settings::load(&p);
         assert_eq!(s4, Settings::default());

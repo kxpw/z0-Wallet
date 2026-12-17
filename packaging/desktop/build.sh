@@ -5,16 +5,21 @@
 #   packaging/desktop/build.sh windows   # x86_64-pc-windows-gnu zip (on Linux, needs mingw-w64)
 #   packaging/desktop/build.sh macos     # universal .app in a zip (on macOS, needs Xcode tools)
 #
-# Output goes to dist/. The archives are complete wallets: besides the GUI they
+# Output goes to dist/, with SHA256SUMS over the wallet archives there. Archives are
+# reproducible: names sorted, owner 0, file times SOURCE_DATE_EPOCH (default: the commit time),
+# modes u=rwX,go=rX. The archives are complete wallets: besides the GUI they
 # hold the built-in node z0d (features z0-node/pqzk, as packaging/release/build.sh builds it),
-# the payment prover pa2-prover (payment-air pqzk build) with its AVX2 build pa2-prover-avx2 (the
-# wallet uses it on CPUs with AVX2) and its CUDA build pa2-prover-cuda, the stake prover sa2-prover (stake-air pqzk build) with
-# sa2-prover-avx2, and the network bundle the wallet finds next to its executable:
+# the payment prover pa2-prover (payment-air pqzk build) with its AVX2 and AVX-512 builds
+# pa2-prover-avx2 and pa2-prover-avx512 (the wallet runs the fastest one the CPU has) and its CUDA
+# build pa2-prover-cuda, the stake prover sa2-prover (stake-air pqzk build) with sa2-prover-avx2
+# and sa2-prover-avx512, and the network bundle the wallet finds next to its executable:
 #
 #   network/payment-suites/pa2-main/   the PA2-MAIN key package (cache/: its proving keys)
 #   network/stake-suites/sa2-main/     the SA2-MAIN key package (cache/: its proving keys)
 #   network/payment-suites/pa2-test/   the PA2-TEST key package (with --pa2-test-keys)
 #   network/stake-suites/sa2-test/     the SA2-TEST key package (with --sa2-test-keys)
+#   network/payment-suites/pa2-main-d2g/  the key package of the fork suite (with --pa2-fork-keys)
+#   network/payment-suites/pa2-test-d2g/  the same for the test network (with --pa2-fork-test-keys)
 #   network/genesis.json               once the chain is launched
 #   network/test/genesis.json          the test network's
 #
@@ -34,19 +39,27 @@
 #   --sa2-keys <dir>        SA2-MAIN key package [Z0_SA2_KEYS]
 #   --pa2-test-keys <dir>   PA2-TEST key package [Z0_PA2_TEST_KEYS] (optional)
 #   --sa2-test-keys <dir>   SA2-TEST key package [Z0_SA2_TEST_KEYS] (optional)
+#   --pa2-fork-keys <dir>   key package of the payment suite fork, main [Z0_PA2_FORK_KEYS] (optional)
+#   --pa2-fork-test-keys <dir>  the same for the test network [Z0_PA2_FORK_TEST_KEYS] (optional)
+#   --pa2-fork-cache <dir>  proving keys of the fork suite, made by pa2-cache.sh with Z0_PA2_KIND=pa2-d2g-pqzk [Z0_PA2_FORK_CACHE]
 #   --pa2-cache <dir>       proving keys of the payment shapes, made by pa2-cache.sh [Z0_PA2_CACHE]
 #   --sa2-cache <dir>       proving keys of the stake programs, made by sa2-cache.sh [Z0_SA2_CACHE]
 #   --prep "<shapes>"       payment shapes whose verifier tree (prep_<shape>.bin, 47-113 MB each)
-#                           ships too [Z0_PREP] (default "1x2 2x2"; "" for none)
+#                           ships too, e.g. "1x2 2x2" [Z0_PREP] (default none: made on first use)
 #   --no-cache              ship no proving keys [Z0_NO_CACHE=1]: a wallet then makes each one on
 #                           first use (minutes per shape); without it both caches are required
 #   --network <dir>         a network bundle holding genesis.json [Z0_NETWORK] (optional)
 #   --test-network <dir>    the same for the test network [Z0_TEST_NETWORK] (optional)
 #   --target-dir <dir>      cargo target directory for all three workspaces [CARGO_TARGET_DIR]
-#   --one-day               main with the one-day reward maturity (feature one-day) [Z0_ONE_DAY=1]
 #   --pa2-cuda <file>       a prebuilt pa2-prover-cuda for the target [Z0_PA2_CUDA]
 #   --no-gpu                ship without pa2-prover-cuda [Z0_NO_GPU=1]
 # The sibling sources payment-air, stake-air and zk-backend-m5 sit next to project.
+#
+# Release gate: before building, cargo must resolve z0d with pqzk and the Keccak GKR suite and
+# pa2-prover with keccak-gkr, and neither them nor the GUI with one-day, test-hooks or the
+# native stake test features. After building, the SHA3-512 of every key package manifest that
+# ships must be one the shipped z0d has compiled in (PA2-MAIN-D2G and PA2-TEST-D2G included),
+# and on Linux `z0d capabilities` must name the pqzk build. Any mismatch stops the build.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -59,15 +72,17 @@ pa2_keys="${Z0_PA2_KEYS:?set Z0_PA2_KEYS to the PA2-MAIN key package directory}"
 sa2_keys="${Z0_SA2_KEYS:?set Z0_SA2_KEYS to the SA2-MAIN key package directory}"
 pa2_test_keys="${Z0_PA2_TEST_KEYS:-}"
 sa2_test_keys="${Z0_SA2_TEST_KEYS:-}"
+pa2_fork_keys="${Z0_PA2_FORK_KEYS:-}"
+pa2_fork_test_keys="${Z0_PA2_FORK_TEST_KEYS:-}"
+pa2_fork_cache="${Z0_PA2_FORK_CACHE:-}"
 pa2_cache="${Z0_PA2_CACHE:-}"
 sa2_cache="${Z0_SA2_CACHE:-}"
 network="${Z0_NETWORK:-}"
 test_network="${Z0_TEST_NETWORK:-}"
 tdir="${CARGO_TARGET_DIR:-$root/target}"
-one_day="${Z0_ONE_DAY:-0}"
 pa2_cuda="${Z0_PA2_CUDA:-}"
 no_gpu="${Z0_NO_GPU:-0}"
-prep="${Z0_PREP-1x2 2x2}"
+prep="${Z0_PREP-}"
 no_cache="${Z0_NO_CACHE:-0}"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -75,12 +90,14 @@ while [ $# -gt 0 ]; do
         --sa2-keys) sa2_keys="$2"; shift 2 ;;
         --pa2-test-keys) pa2_test_keys="$2"; shift 2 ;;
         --sa2-test-keys) sa2_test_keys="$2"; shift 2 ;;
+        --pa2-fork-keys) pa2_fork_keys="$2"; shift 2 ;;
+        --pa2-fork-test-keys) pa2_fork_test_keys="$2"; shift 2 ;;
+        --pa2-fork-cache) pa2_fork_cache="$2"; shift 2 ;;
         --pa2-cache) pa2_cache="$2"; shift 2 ;;
         --sa2-cache) sa2_cache="$2"; shift 2 ;;
         --network) network="$2"; shift 2 ;;
         --test-network) test_network="$2"; shift 2 ;;
         --target-dir) tdir="$2"; shift 2 ;;
-        --one-day) one_day=1; shift ;;
         --pa2-cuda) pa2_cuda="$2"; shift 2 ;;
         --no-gpu) no_gpu=1; shift ;;
         --prep) prep="$2"; shift 2 ;;
@@ -89,6 +106,9 @@ while [ $# -gt 0 ]; do
     esac
 done
 export CARGO_TARGET_DIR="$tdir"
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || true)}"
+[ -n "$SOURCE_DATE_EPOCH" ] || { echo "build.sh: set SOURCE_DATE_EPOCH (this tree is no git checkout)" >&2; exit 2; }
+export SOURCE_DATE_EPOCH
 
 # Build-host paths stay out of the binaries. The last matching prefix wins, widest first.
 remap="$HOME=/build ${RUSTUP_HOME:-$HOME/.rustup}=/rustup ${CARGO_HOME:-$HOME/.cargo}=/cargo $sib=/z0"
@@ -135,11 +155,86 @@ version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,
 dist="$root/dist"
 notices="$root/crates/z0-wallet-gui/ui/fonts"
 mkdir -p "$dist"
-gfeat=() zfeat=pqzk
-if [ "$one_day" = 1 ]; then
-    version="$version-one-day" gfeat=(--features one-day) zfeat=pqzk,one-day
-fi
-build() { cargo build --release --locked -p z0-wallet-gui ${gfeat[@]+"${gfeat[@]}"} --bin z0-wallet-gui --target "$1"; }
+zfeat=pqzk
+build() { cargo build --release --locked -p z0-wallet-gui --bin z0-wallet-gui --target "$1"; }
+
+# The features cargo resolves for the shipped programs on target $1 (see the release gate).
+check_features() {
+    local tree
+    tree=$(cargo tree --locked -e no-dev --target "$1" -p z0-node --features "$zfeat" --prefix none -f '{p}|{f}')
+    want_feature "$tree" z0-node pqzk z0d
+    want_feature "$tree" payment-air-zk keccak-gkr z0d
+    refuse_features "$tree" z0d
+    tree=$(cargo tree --locked -e no-dev --target "$1" -p z0-wallet-gui --prefix none -f '{p}|{f}')
+    refuse_features "$tree" z0-wallet-gui
+    tree=$(cd "$sib/payment-air/pqzk" && cargo tree --locked -e no-dev --target "$1" -p payment-air --prefix none -f '{p}|{f}')
+    want_feature "$tree" payment-air keccak-gkr pa2-prover
+    refuse_features "$tree" pa2-prover
+    tree=$(cd "$sib/stake-air/pqzk" && cargo tree --locked -e no-dev --target "$1" -p stake-air --prefix none -f '{p}|{f}')
+    refuse_features "$tree" sa2-prover
+}
+want_feature() {
+    grep -Eq "^$2 v[^|]*\|(.*,)?$3(,| |\$)" <<<"$1" || { echo "build.sh: $4 would be built without feature $3 of $2" >&2; exit 1; }
+}
+refuse_features() {
+    local bad
+    bad=$(grep -E '\|(.*,)?(one-day|test-hooks|dev-stake-native|test-stake-native)(,| |$)' <<<"$1" | sort -u || true)
+    [ -z "$bad" ] || { echo "build.sh: $2 would be built with test features:" >&2; echo "$bad" >&2; exit 1; }
+}
+
+# The key packages in network bundle $1 are the ones z0d $2 pins: the SHA3-512 of every shipped
+# manifest is compiled into it.
+check_pins() {
+    local m h
+    for m in "$1"/*-suites/*/manifest.txt; do
+        h=$(python3 -c 'import hashlib,sys; print(hashlib.sha3_512(open(sys.argv[1],"rb").read()).hexdigest())' "$m")
+        LC_ALL=C grep -aqF "$h" "$2" || { echo "build.sh: ${m#$1/} (sha3-512 $h) is not a key package $(basename "$2") pins" >&2; exit 1; }
+    done
+    case "$2" in *.exe)
+        if LC_ALL=C grep -aqF 'built without the `pqzk` feature' "$2"; then
+            echo "build.sh: $2 does not check main-network proofs" >&2; exit 1
+        fi;;
+    esac
+}
+
+# What the z0d $1 says of itself, on a host that runs it: the pqzk build, nothing else.
+check_capabilities() {
+    local caps
+    caps=$("$1" capabilities) || { echo "build.sh: $1 does not answer capabilities" >&2; exit 1; }
+    case "$caps" in
+        *'"features":["pqzk"]'*'"main_proof_checking":true'*) echo "z0d $caps" ;;
+        *) echo "build.sh: $1 is not the main-network build: $caps" >&2; exit 1 ;;
+    esac
+}
+
+# Same modes for everyone in stage directory $1 (no file only its builder can read).
+normalize_modes() { chmod -R u=rwX,go=rX "$1"; }
+
+# zip $2.zip in $1 from the directory $1/$2, entries sorted, times SOURCE_DATE_EPOCH.
+zip_dir() {
+    rm -f "$1/$2.zip"
+    python3 - "$1" "$2" "$SOURCE_DATE_EPOCH" <<'PY'
+import os, sys, time, zipfile
+out, name, epoch = sys.argv[1], sys.argv[2], int(sys.argv[3])
+stamp = time.gmtime(max(epoch, 315532800))[:6]
+with zipfile.ZipFile(os.path.join(out, name + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
+    for top, dirs, files in os.walk(os.path.join(out, name)):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.join(top, f)
+            info = zipfile.ZipInfo(os.path.relpath(p, out), stamp)
+            info.external_attr = (os.stat(p).st_mode & 0xFFFF) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with open(p, "rb") as fh:
+                z.writestr(info, fh.read())
+PY
+}
+
+# SHA256SUMS over the wallet archives in dist/.
+archive_sums() {
+    (cd "$dist" && find . -maxdepth 1 -type f \( -name 'z0-wallet-*.tar.gz' -o -name 'z0-wallet-*.zip' \) -printf '%P\n' | sort | xargs -d '\n' sha256sum) > "$dist/SHA256SUMS"
+    cat "$dist/SHA256SUMS"
+}
 
 # z0d and the two provers for target $1.
 build_tools() {
@@ -150,6 +245,11 @@ build_tools() {
     # Same source with AVX2 field arithmetic, in its own target directory: about twice as fast.
     (cd "$sib/payment-air/pqzk" && RUSTFLAGS="$RUSTFLAGS -C target-feature=+avx2" CARGO_TARGET_DIR="$tdir/avx2" cargo build --release --locked -p payment-air --bin pa2-prover --target "$1")
     (cd "$sib/stake-air/pqzk" && RUSTFLAGS="$RUSTFLAGS -C target-feature=+avx2" CARGO_TARGET_DIR="$tdir/avx2" cargo build --release --locked -p stake-air --bin sa2-prover --target "$1")
+    # And for x86-64-v4 (AVX-512) on the CPUs that have it, not on Intel Macs.
+    if [ "$os" != macos ]; then
+        (cd "$sib/payment-air/pqzk" && RUSTFLAGS="$RUSTFLAGS -C target-cpu=x86-64-v4" CARGO_TARGET_DIR="$tdir/avx512" cargo build --release --locked -p payment-air --bin pa2-prover --target "$1")
+        (cd "$sib/stake-air/pqzk" && RUSTFLAGS="$RUSTFLAGS -C target-cpu=x86-64-v4" CARGO_TARGET_DIR="$tdir/avx512" cargo build --release --locked -p stake-air --bin sa2-prover --target "$1")
+    fi
     if [ "$no_gpu" = 1 ] || [ -n "$pa2_cuda" ] || [ "$os" = macos ]; then return; fi
     (cd "$sib/payment-air/gpu/pqzk" && CUDA_ARCH="${CUDA_ARCH:-75,86,89,120}" RUSTFLAGS="$RUSTFLAGS -C target-feature=+avx2" CARGO_TARGET_DIR="$tdir/avx2" cargo build --release --locked --bin pa2-prover-cuda --target "$1")
     pa2_cuda="$tdir/avx2/$1/release/pa2-prover-cuda"
@@ -169,6 +269,8 @@ ship_cache() {
     [ "$no_cache" = 1 ] && return
     local k s
     for k in "$2"/*/; do
+        # the proving keys of the fork suite differ and are made on first use
+        case "$k" in *-d2g/) continue ;; esac
         mkdir -p "$k/cache"
         cp "$1"/pk2_*.bin "$1"/pk2_*.sha3 "$k/cache/"
     done
@@ -179,7 +281,7 @@ ship_cache() {
 
 # The network bundle in $1.
 stage_network() {
-    for k in "$pa2_keys" "$sa2_keys" $pa2_test_keys $sa2_test_keys; do
+    for k in "$pa2_keys" "$sa2_keys" $pa2_test_keys $sa2_test_keys $pa2_fork_keys $pa2_fork_test_keys; do
         [ -f "$k/manifest.txt" ] || { echo "build.sh: no manifest.txt in key package $k" >&2; exit 2; }
     done
     mkdir -p "$1/payment-suites" "$1/stake-suites"
@@ -188,6 +290,21 @@ stage_network() {
     if [ -n "$pa2_test_keys" ]; then
         cp -rL "$pa2_test_keys" "$1/payment-suites/pa2-test"
         cp -rL "$sa2_test_keys" "$1/stake-suites/sa2-test"
+    fi
+    if [ -n "$pa2_fork_keys" ]; then
+        cp -rL "$pa2_fork_keys" "$1/payment-suites/pa2-main-d2g"
+    fi
+    if [ -n "$pa2_fork_test_keys" ]; then
+        cp -rL "$pa2_fork_test_keys" "$1/payment-suites/pa2-test-d2g"
+    fi
+    if [ -n "$pa2_fork_cache" ] && [ "$no_cache" != 1 ]; then
+        for k in "$1"/payment-suites/*-d2g; do
+            mkdir -p "$k/cache"
+            cp "$pa2_fork_cache"/pk2_*.bin "$pa2_fork_cache"/pk2_*.sha3 "$k/cache/"
+        done
+        for s in $prep; do
+            [ -s "$pa2_fork_cache/prep_$s.bin" ] && cp "$pa2_fork_cache/prep_$s.bin" "$1/payment-suites/pa2-main-d2g/cache/"
+        done
     fi
     ship_cache "$pa2_cache" "$1"/payment-suites pa2 "$prep"
     ship_cache "$sa2_cache" "$1"/stake-suites sa2
@@ -230,13 +347,15 @@ EOF
 
 # The archive $1 holds the key packages under the prefix $2.
 check_archive() {
-    python3 - "$1" "$2" "${pa2_test_keys:+test}" <<'EOF'
+    python3 - "$1" "$2" "${pa2_test_keys:+test}" "${pa2_fork_keys:+fork}" <<'EOF'
 import sys, tarfile, zipfile
-path, prefix, test = sys.argv[1], sys.argv[2], sys.argv[3]
+path, prefix, test, fork = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 names = zipfile.ZipFile(path).namelist() if path.endswith(".zip") else tarfile.open(path).getnames()
 packages = ["payment-suites/pa2-main", "stake-suites/sa2-main"]
 if test:
     packages += ["payment-suites/pa2-test", "stake-suites/sa2-test"]
+if fork:
+    packages += ["payment-suites/pa2-main-d2g"]
 for k in packages:
     files = [n for n in names if n.startswith(f"{prefix}/{k}/") and n.endswith(".bin")]
     if f"{prefix}/{k}/manifest.txt" not in names or not files:
@@ -249,6 +368,7 @@ sums() { (cd "$1" && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | x
 case "$os" in
 linux)
     t=x86_64-unknown-linux-gnu
+    check_features $t
     build $t
     build_tools $t
     r="$tdir/$t/release"
@@ -257,19 +377,28 @@ linux)
     install -m 755 "$r/z0-wallet-gui" "$r/z0d" "$r/pa2-prover" "$r/sa2-prover" "$d/bin/"
     install -m 755 "$tdir/avx2/$t/release/pa2-prover" "$d/bin/pa2-prover-avx2"
     install -m 755 "$tdir/avx2/$t/release/sa2-prover" "$d/bin/sa2-prover-avx2"
+    install -m 755 "$tdir/avx512/$t/release/pa2-prover" "$d/bin/pa2-prover-avx512"
+    install -m 755 "$tdir/avx512/$t/release/sa2-prover" "$d/bin/sa2-prover-avx512"
     stage_cuda "$d/bin/pa2-prover-cuda" '177ELF' Linux
+    strip --strip-all "$d"/bin/*
     stage_network "$d/share/z0-wallet/network"
+    check_pins "$d/share/z0-wallet/network" "$d/bin/z0d"
+    check_capabilities "$d/bin/z0d"
     install -m 644 "$here/z0-wallet.desktop" "$d/share/applications/"
     install -m 644 "$here/z0-wallet-256.png" "$d/share/icons/hicolor/256x256/apps/z0-wallet.png"
     install -m 644 "$here/z0-wallet-512.png" "$d/share/icons/hicolor/512x512/apps/z0-wallet.png"
     install -m 644 "$here/z0-wallet.svg" "$d/share/icons/hicolor/scalable/apps/z0-wallet.svg"
     install -m 644 "$here/THIRD-PARTY.txt" "$notices/OFL.txt" -t "$d/" 2>/dev/null || { cp "$here/THIRD-PARTY.txt" "$d/"; cp "$notices/OFL.txt" "$d/"; }
+    normalize_modes "$d"
     sums "$d"
-    tar -C "$dist" -czf "$d.tar.gz" "$(basename "$d")"
+    tar -C "$dist" --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
+        -cf - "$(basename "$d")" | gzip -9n > "$d.tar.gz"
     check_archive "$d.tar.gz" "$(basename "$d")/share/z0-wallet/network"
+    archive_sums
     echo "$d.tar.gz";;
 windows)
     t=x86_64-pc-windows-gnu
+    check_features $t
     build $t
     build_tools $t
     r="$tdir/$t/release"
@@ -279,24 +408,29 @@ windows)
     cp "$r/z0d.exe" "$r/pa2-prover.exe" "$r/sa2-prover.exe" "$d/"
     cp "$tdir/avx2/$t/release/pa2-prover.exe" "$d/pa2-prover-avx2.exe"
     cp "$tdir/avx2/$t/release/sa2-prover.exe" "$d/sa2-prover-avx2.exe"
+    cp "$tdir/avx512/$t/release/pa2-prover.exe" "$d/pa2-prover-avx512.exe"
+    cp "$tdir/avx512/$t/release/sa2-prover.exe" "$d/sa2-prover-avx512.exe"
     # The import libraries name their symbols after the build directory.
     x86_64-w64-mingw32-strip "$d"/*.exe
     stage_cuda "$d/pa2-prover-cuda.exe" 'MZ' Windows
     stage_network "$d/network"
+    check_pins "$d/network" "$d/z0d.exe"
     if [ -n "$pa2_test_keys" ]; then
         printf '@start "" "%%~dp0z0 Wallet.exe" --test\r\n' > "$d/z0 Wallet (test network).cmd"
     fi
     cp "$here/z0-wallet.ico" "$here/THIRD-PARTY.txt" "$notices/OFL.txt" "$d/"
+    normalize_modes "$d"
     sums "$d"
-    (cd "$dist" && rm -f "$(basename "$d").zip" && python3 -c 'import shutil,sys; shutil.make_archive(sys.argv[1], "zip", ".", sys.argv[1])' "$(basename "$d")")
+    zip_dir "$dist" "$(basename "$d")"
     check_archive "$d.zip" "$(basename "$d")/network"
+    archive_sums
     echo "$d.zip";;
 macos)
     # A universal app: Apple silicon and Intel slices of the GUI, z0d and the provers, the
     # AVX2 provers for Intel Macs, the network bundle in Contents/Resources/network.
     app="$dist/z0 Wallet.app"
     rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-    for t in aarch64-apple-darwin x86_64-apple-darwin; do build $t; build_tools $t; done
+    for t in aarch64-apple-darwin x86_64-apple-darwin; do check_features $t; build $t; build_tools $t; done
     for b in z0-wallet-gui z0d pa2-prover sa2-prover; do
         lipo -create -output "$app/Contents/MacOS/$b" "$tdir/aarch64-apple-darwin/release/$b" "$tdir/x86_64-apple-darwin/release/$b"
     done
@@ -306,15 +440,19 @@ macos)
     # Debug maps on macOS name the object files by absolute build path: none ship.
     strip -S -x "$app"/Contents/MacOS/*
     stage_network "$app/Contents/Resources/network"
+    check_pins "$app/Contents/Resources/network" "$app/Contents/MacOS/z0d"
+    case "$(uname -m)" in arm64|x86_64) check_capabilities "$app/Contents/MacOS/z0d" ;; esac
     sed "s/@VERSION@/$version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
     cp "$here/z0-wallet.icns" "$here/THIRD-PARTY.txt" "$notices/OFL.txt" "$app/Contents/Resources/"
+    normalize_modes "$app"
     # Ad-hoc signature (Apple silicon refuses unsigned code).
     codesign --force --deep --sign - "$app"
     codesign --verify --deep --strict "$app"
     z="z0-wallet-$version-macos-universal"
     (cd "$dist" && rm -rf "$z" "$z.zip" && mkdir "$z" && ditto "z0 Wallet.app" "$z/z0 Wallet.app" && ditto -c -k --keepParent "$z" "$z.zip" && rm -rf "$z")
     check_archive "$dist/$z.zip" "$z/z0 Wallet.app/Contents/Resources/network"
+    archive_sums
     echo "$dist/$z.zip";;
 *)
-    echo "usage: $0 linux|windows|macos [--pa2-keys DIR] [--sa2-keys DIR] [--pa2-test-keys DIR] [--sa2-test-keys DIR] [--pa2-cache DIR] [--sa2-cache DIR] [--network DIR] [--test-network DIR] [--target-dir DIR] [--one-day] [--pa2-cuda FILE | --no-gpu] [--prep SHAPES] [--no-cache]" >&2; exit 2;;
+    echo "usage: $0 linux|windows|macos [--pa2-keys DIR] [--sa2-keys DIR] [--pa2-test-keys DIR] [--sa2-test-keys DIR] [--pa2-fork-keys DIR] [--pa2-fork-test-keys DIR] [--pa2-fork-cache DIR] [--pa2-cache DIR] [--sa2-cache DIR] [--network DIR] [--test-network DIR] [--target-dir DIR] [--pa2-cuda FILE | --no-gpu] [--prep SHAPES] [--no-cache]" >&2; exit 2;;
 esac

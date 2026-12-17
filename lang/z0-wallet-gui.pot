@@ -240,6 +240,10 @@ msgstr ""
 msgid "Node offline: z0d is not reachable"
 msgstr ""
 
+#: src/model.rs
+msgid "Node offline: z0d is not reachable ({})"
+msgstr ""
+
 #: src/model.rs:1004
 msgid "Node refused the RPC token"
 msgstr ""
@@ -1486,7 +1490,7 @@ msgid "Copy link"
 msgstr ""
 
 #: ui/pages/receive.slint:234
-msgid "Send the link as text (chat, e-mail, invoice). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
+msgid "Send the link as text (chat or e-mail). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
 msgstr ""
 
 #: ui/pages/receive.slint:249 ui/pages/settings.slint:391
@@ -2632,4 +2636,45 @@ msgstr ""
 
 #: ui/state.slint:216
 msgid "Waiting for the node"
+msgstr ""
+
+#: ui/pages/settings.slint
+msgid "Help the network"
+msgstr ""
+
+#: ui/pages/settings.slint
+msgid "Other nodes may connect to this one when your router allows it."
+msgstr ""
+
+#: ui/pages/settings.slint
+msgid "Help the network (accept connections)"
+msgstr ""
+
+#: src/platform/node.rs
+#, c-format
+msgid "Connecting to peers ({})"
+msgstr ""
+
+#: ui/pages/balance.slint
+msgid "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings."
+msgstr ""
+
+#: ui/pages/send.slint
+msgid "Confirm your queued payments"
+msgstr ""
+
+#: ui/pages/send.slint
+msgid "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them."
+msgstr ""
+
+#: ui/pages/send.slint
+msgid "Cancel them"
+msgstr ""
+
+#: ui/pages/send.slint
+msgid "Send them"
+msgstr ""
+
+#: ui/pages/balance.slint
+msgid "OK"
 msgstr ""

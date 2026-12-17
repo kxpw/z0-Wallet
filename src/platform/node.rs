@@ -144,9 +144,45 @@ pub struct BuiltinSetup {
     pub data: PathBuf,
     /// z0d's `--network` (`main`, `test`, `dev`).
     pub network: &'static str,
+    /// Seeds: z0d dials them only until it has found other peers.
     pub peers: Vec<String>,
     pub rpc_port: u16,
     pub p2p_port: u16,
+}
+
+/// The seeds to dial: `Z0_SEED_NODES` (comma separated) when set, else `default`. A seed may
+/// be pinned to its identity, `host:port#<fingerprint>`, with the fingerprint the seed's z0d
+/// prints at start ("P2P identity").
+fn seeds(default: &[String]) -> Vec<String> {
+    match std::env::var("Z0_SEED_NODES") {
+        Ok(v) if !v.trim().is_empty() => v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+        _ => default.to_vec(),
+    }
+}
+
+/// Inbound peers the built-in node accepts when it helps the network.
+pub const WALLET_INBOUND: u16 = 16;
+
+/// The status text while a node has no peers yet.
+pub fn connecting(peers: u64) -> String {
+    format!("Connecting to peers ({peers})")
+}
+
+/// z0d's arguments after the data directory and the RPC address: the P2P address, seeds,
+/// and with `accept` a few inbound peers, a router mapping and the address advertised once a
+/// peer reached it; without, loopback only and nothing advertised.
+fn node_args(s: &BuiltinSetup, accept: bool) -> Vec<String> {
+    let host = if accept { "0.0.0.0" } else { "127.0.0.1" };
+    let mut a = vec![format!("{host}:{}", s.p2p_port)];
+    for p in seeds(&s.peers) {
+        a.extend(["--seed".to_string(), p]);
+    }
+    if accept {
+        a.extend(["--max-inbound".into(), WALLET_INBOUND.to_string(), "--upnp".into(), "--advertise".into(), "auto".into()]);
+    } else {
+        a.extend(["--advertise".into(), "off".into()]);
+    }
+    a
 }
 
 /// Blocks a node may trail the public nodes and still count as caught up, and when the chain's
@@ -172,6 +208,8 @@ pub struct BuiltinNode {
     /// Why it cannot run (no z0d, no genesis.json yet, it exited). The public nodes carry on.
     off: Option<String>,
     ready: Arc<AtomicBool>,
+    /// Whether the z0d this wallet started accepts peers (`None`: adopted, not known).
+    accepting: Option<bool>,
 }
 
 /// Whether process `pid` of this user runs the program `exe`.
@@ -238,7 +276,7 @@ fn set_aside_other_chain(data: &Path, shipped: &Path) -> Result<(), String> {
 impl BuiltinNode {
     pub fn new(setup: BuiltinSetup) -> Self {
         let off = setup.exe.is_none().then(|| "this wallet has no built-in node".to_string());
-        Self { setup, child: None, adopted: None, announced: None, grace: BIND_GRACE, off, ready: Arc::new(AtomicBool::new(false)) }
+        Self { setup, child: None, adopted: None, announced: None, grace: BIND_GRACE, off, ready: Arc::new(AtomicBool::new(false)), accepting: None }
     }
 
     fn url(&self) -> String {
@@ -329,7 +367,11 @@ impl BuiltinNode {
         Ok(())
     }
 
-    fn start(&mut self) {
+    fn start(&mut self, accept: bool) {
+        // A changed "help the network" setting takes a restart.
+        if self.child.is_some() && self.accepting.is_some_and(|a| a != accept) {
+            self.stop();
+        }
         if self.off.is_some() || self.is_running() {
             return;
         }
@@ -350,13 +392,14 @@ impl BuiltinNode {
         let s = &self.setup;
         let log = std::fs::File::create(s.data.join("z0d.log"));
         let mut cmd = z0_wallet::prover::command(s.exe.as_ref().expect("checked in new"));
-        cmd.arg("--network").arg(s.network).arg(&s.data).arg(format!("127.0.0.1:{}", s.rpc_port)).arg(format!("127.0.0.1:{}", s.p2p_port));
-        cmd.args(&s.peers).stdin(Stdio::null()).stdout(Stdio::null());
+        cmd.arg("--network").arg(s.network).arg(&s.data).arg(format!("127.0.0.1:{}", s.rpc_port));
+        cmd.args(node_args(s, accept)).stdin(Stdio::null()).stdout(Stdio::null());
         cmd.stderr(log.map_or_else(|_| Stdio::null(), Stdio::from));
         match cmd.spawn() {
             Ok(c) => {
                 let _ = std::fs::write(self.pid_file(), c.id().to_string());
                 self.child = Some(c);
+                self.accepting = Some(accept);
             }
             Err(e) => self.off = Some(format!("cannot start z0d: {e}")),
         }
@@ -394,10 +437,19 @@ impl BuiltinNode {
         }
     }
 
+    /// Whether the node's `z0d.json` sends its peer connections through a proxy.
+    fn proxied(&self) -> bool {
+        std::fs::read(self.setup.data.join("z0d.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .is_some_and(|c| c["proxy"].as_str().is_some_and(|p| !p.trim().is_empty()))
+    }
+
     /// The chain height to catch up with: the public nodes', or one estimated from the clock
-    /// (`exact` false).
-    fn reference(cfg: &NodeConfig, info: &Value) -> Option<(u64, bool)> {
-        if !cfg.public_urls.is_empty() {
+    /// (`exact` false). A node behind a proxy does not have the wallet ask the public nodes
+    /// past it.
+    fn reference(cfg: &NodeConfig, info: &Value, proxied: bool) -> Option<(u64, bool)> {
+        if !cfg.public_urls.is_empty() && !proxied {
             if let Some(h) = public_client(&cfg.public_urls).call("getinfo", json!({})).ok().and_then(|v| v["height"].as_u64()) {
                 return Some((h, true));
             }
@@ -418,7 +470,7 @@ impl Drop for BuiltinNode {
 impl NodeProvider for BuiltinNode {
     fn ensure_running(&mut self, cfg: &NodeConfig) -> Result<(), WalletError> {
         if cfg.mode() == NodeMode::Builtin {
-            self.start();
+            self.start(cfg.accept_peers);
         }
         Ok(())
     }
@@ -452,7 +504,7 @@ impl NodeProvider for BuiltinNode {
             self.stop();
             return LocalNode::default();
         }
-        self.start();
+        self.start(cfg.accept_peers);
         if !self.is_running() {
             return LocalNode::default();
         }
@@ -466,13 +518,16 @@ impl NodeProvider for BuiltinNode {
         }
         let height = info["height"].as_u64().unwrap_or(0);
         let peers = info["peers"]["count"].as_u64().unwrap_or(0);
-        let Some((target, exact)) = Self::reference(cfg, &info) else {
+        let Some((target, exact)) = Self::reference(cfg, &info, self.proxied()) else {
             return LocalNode { text: "Node syncing".into(), ready: false };
         };
         let margin = if exact { BEHIND_EXACT } else { BEHIND_ESTIMATE };
         if peers > 0 && height + margin >= target {
             self.ready.store(true, Ordering::Relaxed);
             return LocalNode { text: String::new(), ready: true };
+        }
+        if peers == 0 {
+            return LocalNode { text: connecting(peers), ready: false };
         }
         let pct = (height.saturating_mul(100) / target.max(1)).min(99);
         LocalNode { text: format!("Node syncing {pct}%"), ready: false }
@@ -494,6 +549,31 @@ mod tests {
     use std::io::{Read, Write};
     #[cfg(unix)]
     use std::sync::Mutex;
+
+    #[test]
+    fn the_node_accepts_peers_only_when_the_user_helps_the_network() {
+        let s = BuiltinSetup { exe: None, bundle: None, data: PathBuf::from("d"), network: "main", peers: vec!["seed1.z0.network:9931".into()], rpc_port: 1, p2p_port: 9931 };
+        let on = node_args(&s, true);
+        assert_eq!(on[0], "0.0.0.0:9931");
+        assert!(on.windows(2).any(|w| w == ["--seed", "seed1.z0.network:9931"]));
+        assert!(on.windows(2).any(|w| w == ["--max-inbound", "16"]) && on.contains(&"--upnp".to_string()));
+        assert!(on.windows(2).any(|w| w == ["--advertise", "auto"]));
+        let off = node_args(&s, false);
+        assert_eq!(off[0], "127.0.0.1:9931");
+        assert!(off.windows(2).any(|w| w == ["--advertise", "off"]) && !off.contains(&"--upnp".to_string()));
+        assert_eq!(connecting(0), "Connecting to peers (0)");
+    }
+
+    #[test]
+    fn the_compiled_seeds_are_pinned() {
+        for s in crate::SEED_NODES {
+            let (addr, fp) = s.split_once('#').expect("pinned");
+            assert!(addr.ends_with(":9931"), "{s}");
+            assert!(fp.len() == 64 && fp.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()), "{s}");
+        }
+        let args = node_args(&BuiltinSetup { exe: None, bundle: None, data: PathBuf::from("d"), network: "main", peers: crate::SEED_NODES.iter().map(|s| s.to_string()).collect(), rpc_port: 1, p2p_port: 9931 }, false);
+        assert!(crate::SEED_NODES.iter().all(|s| args.windows(2).any(|w| w[0] == "--seed" && w[1] == *s)));
+    }
 
     #[test]
     fn tasklist_rows() {

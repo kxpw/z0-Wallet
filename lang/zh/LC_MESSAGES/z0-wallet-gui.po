@@ -241,6 +241,10 @@ msgstr "公共节点无法连接"
 msgid "Node offline: z0d is not reachable"
 msgstr "节点离线:无法连接 z0d"
 
+#: src/model.rs
+msgid "Node offline: z0d is not reachable ({})"
+msgstr "节点离线:无法连接 z0d ({})"
+
 #: src/model.rs:1004
 msgid "Node refused the RPC token"
 msgstr "节点拒绝了 RPC 令牌"
@@ -1487,8 +1491,8 @@ msgid "Copy link"
 msgstr "复制链接"
 
 #: ui/pages/receive.slint:234
-msgid "Send the link as text (chat, e-mail, invoice). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
-msgstr "将链接以文本发送(聊天、邮件、发票)。上方二维码仅含地址:带金额和留言的链接过长,无法放入一个二维码。"
+msgid "Send the link as text (chat or e-mail). The QR code above holds the address only: with an amount and a message the link is too long for one QR code."
+msgstr "将链接以文本发送(聊天或邮件)。上方二维码仅含地址:带金额和留言的链接过长,无法放入一个二维码。"
 
 #: ui/pages/receive.slint:249 ui/pages/settings.slint:391
 msgid "Short address"
@@ -2632,3 +2636,44 @@ msgstr "尚未同步"
 #: ui/state.slint:216
 msgid "Waiting for the node"
 msgstr "等待节点"
+
+#: ui/pages/settings.slint
+msgid "Help the network"
+msgstr "帮助网络"
+
+#: ui/pages/settings.slint
+msgid "Other nodes may connect to this one when your router allows it."
+msgstr "如果您的路由器允许，其他节点可以连接到此节点。"
+
+#: ui/pages/settings.slint
+msgid "Help the network (accept connections)"
+msgstr "帮助网络 (接受连接)"
+
+#: src/platform/node.rs
+#, c-format
+msgid "Connecting to peers ({})"
+msgstr "正在连接节点 ({})"
+
+#: ui/pages/balance.slint
+msgid "Your wallet now helps the network by accepting connections from other wallets. Payments stay private. You can turn this off in Settings."
+msgstr "您的钱包现在会接受其他钱包的连接来帮助网络。付款仍然保密。您可以在设置中关闭此功能。"
+
+#: ui/pages/send.slint
+msgid "Confirm your queued payments"
+msgstr "确认排队中的付款"
+
+#: ui/pages/send.slint
+msgid "They were confirmed more than two days ago. Enter your passphrase to send them, or cancel them."
+msgstr "这些付款是两天多以前确认的。输入密码短语以发送,或取消它们。"
+
+#: ui/pages/send.slint
+msgid "Cancel them"
+msgstr "取消"
+
+#: ui/pages/send.slint
+msgid "Send them"
+msgstr "发送"
+
+#: ui/pages/balance.slint
+msgid "OK"
+msgstr "确定"
